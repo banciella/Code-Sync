@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Backend - instalar
+        working-directory: backend
+        run: npm install --no-audit --no-fund
+      - name: Backend - checar sintaxe
+        working-directory: backend
+        run: npm run check
+
+      - name: Frontend - instalar
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+      - name: Frontend - build
+        working-directory: frontend
+        run: npm run build
+
+      - name: Docker - build da imagem de produção
+        run: docker build -t codesync .
