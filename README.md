@@ -93,11 +93,9 @@ Todo `push` na `main` passa por:
 
 ## ☁️ Deploy no Render
 
-1. Render → **New → Blueprint** → selecione este repositório → **Apply**.
-2. O `render.yaml` cria o web service e o banco PostgreSQL. As tabelas são criadas no primeiro start.
-3. *(Opcional)* Login social: preencha `GOOGLE_CLIENT_ID`/`SECRET` e `GITHUB_CLIENT_ID`/`SECRET`.
-   - Callback do Google: `https://SEU-APP.onrender.com/api/auth/google/callback`
-   - Callback do GitHub: `https://SEU-APP.onrender.com/api/auth/github/callback`
+Todo `push` na `main` passa por:
+1. ✅ **Build:** checagem do backend, tipagem e build do frontend e build da imagem Docker.
+2. 🚀 **Deploy automático** no Render.
 
 ## 💻 Rodar localmente (opcional)
 
