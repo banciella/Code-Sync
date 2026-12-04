@@ -11,29 +11,60 @@ export default function TerminalPane({ socket, joined, readOnly }: { socket: Soc
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    const term = new Terminal({ fontSize: 13, theme: { background: '#1e1e1e' }, cursorBlink: true, convertEol: false });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(host.current!);
-    termRef.current = term; fitRef.current = fit;
+    if (!host.current) return;
+    let term: Terminal;
+    let fit: FitAddon;
+    try {
+      term = new Terminal({ fontSize: 13, theme: { background: '#1e1e1e' }, cursorBlink: true });
+      fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(host.current);
+    } catch (e: any) {
+      console.error('[CodeSync] falha ao iniciar o terminal', e);
+      setErr('Falha ao iniciar o terminal: ' + (e?.message || e));
+      return;
+    }
+    termRef.current = term;
+    fitRef.current = fit;
+
     const onData = (d: string) => term.write(d);
     socket.on('term-data', onData);
-    const sub = term.onData((d) => { if (!readOnly) socket.emit('term-input', d); });
-    const ro = new ResizeObserver(() => {
-      try { fit.fit(); if (!readOnly) socket.emit('term-resize', term.cols, term.rows); } catch {}
+    const sub = term.onData((d) => {
+      if (!readOnly) socket.emit('term-input', d);
     });
-    ro.observe(host.current!);
-    return () => { socket.off('term-data', onData); sub.dispose(); ro.disconnect(); term.dispose(); };
+    const ro = new ResizeObserver(() => {
+      try {
+        fit.fit();
+        if (!readOnly) socket.emit('term-resize', term.cols, term.rows);
+      } catch {
+        /* terminal ainda sem tamanho */
+      }
+    });
+    ro.observe(host.current);
+
+    return () => {
+      socket.off('term-data', onData);
+      sub.dispose();
+      ro.disconnect();
+      termRef.current = null;
+      fitRef.current = null;
+      try { term.dispose(); } catch { /* ignore */ }
+    };
   }, [socket, readOnly]);
 
   useEffect(() => {
     if (!joined || !termRef.current) return;
     socket.emit('term-open', (r: any) => {
-      if (r?.error) return setErr(r.error);
+      const term = termRef.current;
+      if (!term) return;
+      if (r?.error) {
+        setErr(r.error);
+        return;
+      }
       setErr('');
-      termRef.current!.reset();
-      termRef.current!.write(r.history || '');
-      try { fitRef.current?.fit(); } catch {}
+      term.reset();
+      term.write(r.history || '');
+      try { fitRef.current?.fit(); } catch { /* ignore */ }
     });
   }, [joined, tick, socket, readOnly]);
 
@@ -42,7 +73,7 @@ export default function TerminalPane({ socket, joined, readOnly }: { socket: Soc
       <div className="h-7 flex items-center px-3 text-xs uppercase text-gray-400 gap-3">
         Terminal compartilhado {readOnly && <span className="normal-case">(somente leitura)</span>}
         {err && <span className="text-yellow-400 normal-case">{err}</span>}
-        <button className="btn-ghost ml-auto normal-case" onClick={() => setTick((t) => t + 1)}>reabrir</button>
+        <button type="button" className="btn-ghost ml-auto normal-case" onClick={() => setTick((t) => t + 1)}>reabrir</button>
       </div>
       <div ref={host} className="flex-1 min-h-0 px-2" />
     </div>

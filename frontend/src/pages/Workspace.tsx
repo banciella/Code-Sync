@@ -9,6 +9,7 @@ import Chat from '../components/Chat';
 import TerminalPane from '../components/TerminalPane';
 import Versions from '../components/Versions';
 import ShareModal from '../components/ShareModal';
+import ErrorBoundary from '../components/ErrorBoundary';
 
 export default function Workspace() {
   const { id = '' } = useParams();
@@ -27,28 +28,42 @@ export default function Workspace() {
   const [err, setErr] = useState('');
 
   const loadFiles = useCallback(() => api<FileRow[]>(`/workspaces/${id}/files`).then(setFiles), [id]);
-  const loadWs = useCallback(() => api(`/workspaces/${id}`).then((w) => { setWs(w); setRole(w.role); }).catch((e) => setErr(e.message)), [id]);
+  const loadWs = useCallback(
+    () => api(`/workspaces/${id}`).then((w) => { setWs(w); setRole(w.role); }).catch((e) => setErr(e.message)),
+    [id]
+  );
 
   useEffect(() => {
     api('/auth/me').then((r) => setMe(r.user));
-    loadWs(); loadFiles();
-    const join = () => socket.emit('join-workspace', id, (r: any) => {
-      if (r?.error) return setErr(r.error);
-      setRole(r.role); setJoined((n) => n + 1);
-    });
+    loadWs();
+    loadFiles();
+    const join = () =>
+      socket.emit('join-workspace', id, (r: any) => {
+        if (r?.error) return setErr(r.error);
+        setRole(r.role);
+        setJoined((n) => n + 1);
+      });
     socket.on('connect', () => { setConnected(true); join(); });
     socket.on('disconnect', () => setConnected(false));
     socket.on('presence', setOnline);
     socket.on('tree-changed', loadFiles);
     socket.on('members-changed', () => { join(); loadWs(); });
-    return () => { socket.removeAllListeners(); socket.disconnect(); };
+    return () => {
+      socket.removeAllListeners();
+      socket.disconnect();
+    };
   }, [id, socket, loadFiles, loadWs]);
 
   // Se o arquivo ativo for apagado/renomeado, atualiza a referência
   useEffect(() => {
-    if (!active) { const first = files.find((f) => !f.is_folder); if (first) setActive(first); return; }
+    if (!active) {
+      const first = files.find((f) => !f.is_folder);
+      if (first) setActive(first);
+      return;
+    }
     const cur = files.find((f) => f.id === active.id);
-    if (!cur) setActive(null); else if (cur.path !== active.path) setActive(cur);
+    if (!cur) setActive(null);
+    else if (cur.path !== active.path) setActive(cur);
   }, [files]); // eslint-disable-line
 
   if (err) return <div className="p-8 text-red-400">{err} — <Link to="/" className="text-vs-accent">voltar</Link></div>;
@@ -66,41 +81,58 @@ export default function Workspace() {
               {u.name.slice(0, 1).toUpperCase()}
             </span>
           ))}
-          {role === 'owner' && <button className="btn ml-2" onClick={() => setShare(true)}>Compartilhar</button>}
+          {role === 'owner' && <button type="button" className="btn ml-2" onClick={() => setShare(true)}>Compartilhar</button>}
         </div>
       </header>
 
       <div className="flex-1 flex min-h-0">
         <aside className="w-60 bg-vs-side border-r border-vs-border flex flex-col shrink-0">
-          <Explorer wsId={id} files={files} activeId={active?.id} canEdit={role !== 'viewer'} onOpen={setActive} reload={loadFiles} />
+          <ErrorBoundary name="Explorer">
+            <Explorer wsId={id} files={files} activeId={active?.id} canEdit={role !== 'viewer'} onOpen={setActive} reload={loadFiles} />
+          </ErrorBoundary>
           <div className="border-t border-vs-border p-2 text-xs">
             <div className="uppercase text-gray-500 mb-1">Online ({online.length})</div>
-            {online.map((u) => <div key={u.id} className="flex items-center gap-2 py-0.5"><span className="w-2 h-2 rounded-full" style={{ background: u.color }} />{u.name}</div>)}
+            {online.map((u) => (
+              <div key={u.id} className="flex items-center gap-2 py-0.5"><span className="w-2 h-2 rounded-full" style={{ background: u.color }} />{u.name}</div>
+            ))}
           </div>
         </aside>
 
         <main className="flex-1 flex flex-col min-w-0">
           <div className="h-9 bg-vs-side flex items-center px-3 text-sm border-b border-vs-border shrink-0">
             <span className="text-white">{active?.path || 'Nenhum arquivo aberto'}</span>
-            <button className="btn-ghost ml-auto text-xs" onClick={() => setShowTerm(!showTerm)}>{showTerm ? 'Ocultar' : 'Mostrar'} terminal</button>
+            <button type="button" className="btn-ghost ml-auto text-xs" onClick={() => setShowTerm(!showTerm)}>{showTerm ? 'Ocultar' : 'Mostrar'} terminal</button>
           </div>
           <div className="flex-1 min-h-0">
-            {active && me ? <EditorPane key={active.id} socket={socket} file={active} me={me} readOnly={role === 'viewer'} joined={joined} />
-              : <div className="h-full flex items-center justify-center text-gray-500">Selecione ou crie um arquivo</div>}
+            <ErrorBoundary name="Editor" key={active?.id || 'vazio'}>
+              {active && me ? (
+                <EditorPane key={active.id} socket={socket} file={active} me={me} readOnly={role === 'viewer'} joined={joined} />
+              ) : (
+                <div className="h-full flex items-center justify-center text-gray-500">Selecione ou crie um arquivo</div>
+              )}
+            </ErrorBoundary>
           </div>
-          {showTerm && <div className="h-56 border-t border-vs-border shrink-0"><TerminalPane socket={socket} joined={joined} readOnly={role === 'viewer'} /></div>}
+          {showTerm && (
+            <div className="h-56 border-t border-vs-border shrink-0">
+              <ErrorBoundary name="Terminal">
+                <TerminalPane socket={socket} joined={joined} readOnly={role === 'viewer'} />
+              </ErrorBoundary>
+            </div>
+          )}
         </main>
 
         <aside className="w-72 bg-vs-side border-l border-vs-border flex flex-col shrink-0">
           <div className="flex text-xs uppercase border-b border-vs-border">
             {(['chat', 'versions'] as const).map((t) => (
-              <button key={t} className={`flex-1 py-2 ${side === t ? 'text-white border-b-2 border-vs-accent' : 'text-gray-500'}`} onClick={() => setSide(t)}>
+              <button type="button" key={t} className={`flex-1 py-2 ${side === t ? 'text-white border-b-2 border-vs-accent' : 'text-gray-500'}`} onClick={() => setSide(t)}>
                 {t === 'chat' ? 'Chat' : 'Histórico'}
               </button>
             ))}
           </div>
           <div className="flex-1 min-h-0">
-            {side === 'chat' ? <Chat socket={socket} wsId={id} meId={me?.id} /> : <Versions wsId={id} file={active} canEdit={role !== 'viewer'} />}
+            <ErrorBoundary name="Chat/Histórico" key={side}>
+              {side === 'chat' ? <Chat socket={socket} wsId={id} meId={me?.id} /> : <Versions wsId={id} file={active} canEdit={role !== 'viewer'} />}
+            </ErrorBoundary>
           </div>
         </aside>
       </div>
