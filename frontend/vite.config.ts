@@ -10,5 +10,5 @@ export default defineConfig({
       '/socket.io': { target: 'http://localhost:4000', ws: true },
     },
   },
-  build: { chunkSizeWarningLimit: 6000 },
+  build: { chunkSizeWarningLimit: 6000, sourcemap: true },
 });
