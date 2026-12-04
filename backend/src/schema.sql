@@ -65,3 +65,17 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_messages_ws ON messages(workspace_id, created_at DESC);
+
+-- V2: imagens/prints do workspace (binário guardado no próprio PostgreSQL)
+CREATE TABLE IF NOT EXISTS assets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INT NOT NULL,
+  data BYTEA NOT NULL,
+  uploaded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (workspace_id, name)
+);
+CREATE INDEX IF NOT EXISTS idx_assets_ws ON assets(workspace_id, created_at DESC);

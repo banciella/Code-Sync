@@ -12,6 +12,7 @@ import passport from 'passport';
 import { runSchema } from './db.js';
 import { authRouter, requireAuth } from './auth.js';
 import { workspacesRouter } from './routes/workspaces.js';
+import { assetsRouter } from './routes/assets.js';
 import { initDocs } from './docs.js';
 import { setupSocket } from './socket.js';
 
@@ -31,6 +32,7 @@ app.use(passport.initialize());
 app.get('/health', (_req, res) => res.json({ ok: true }));
 app.use('/api', rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, limit: 50, standardHeaders: true, legacyHeaders: false }), authRouter());
+app.use('/api/workspaces', requireAuth, assetsRouter(io)); // V2: imagens
 app.use('/api/workspaces', requireAuth, workspacesRouter(io));
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada' }));
 
@@ -42,6 +44,7 @@ if (fs.existsSync(pub)) {
 }
 
 app.use((err, _req, res, _next) => {
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Arquivo grande demais (máx. 5 MB por imagem)' });
   console.error(err);
   res.status(500).json({ error: 'Erro interno' });
 });
